@@ -19,7 +19,7 @@ Host without `cc`: install a C linker, or put `zig-cc` on `PATH` (Makefile picks
 ## Architecture
 - `src/allowlist.rs` — designated Move event types (config-backed in BUILD).
 - `src/ingest/` — checkpoint → filtered events (`sui-indexer-alt-framework` pipeline owned by BUILD).
-- `src/store/` — persisted events + `EventCursor` (PostgreSQL + indexes in BUILD).
+- `src/store/` — persisted events + `EventCursor` (ClickHouse MergeTree/ReplacingMergeTree + BYOS in BUILD).
 - `src/rpc/` — JSON-RPC `suix_queryEvents` surface (parity with legacy EventID cursor contract).
 - `intent/replace-graphql-events/` — intent, spec, plan, proof commands.
 - Dependency direction: `rpc` and `ingest` may use `store` + `allowlist`; `store` must not depend on `rpc` or ingest framework types.
