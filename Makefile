@@ -1,6 +1,9 @@
 # Harness: one-command checks.
-# On OpenBot (no system gcc), export zig-cc as the Rust linker when present.
+# On OpenBot (no system gcc), prefer /data/local/bin zig toolchain.
+export PATH := /data/local/bin:$(PATH)
 ifneq ($(shell command -v zig-cc 2>/dev/null),)
+export CC := zig-cc
+export CXX := zig-c++
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER := zig-cc
 endif
 
@@ -19,9 +22,10 @@ fmt:
 	cargo fmt --all -- --check
 
 verify:
-	@echo "verify: scaffold only — full Proof in intent/replace-graphql-events/plan.md"
-	cargo test --test cursor_parity_scaffold
-	@echo "make verify: scaffold-green (parity fixtures land in BUILD)"
+	cargo test --test cursor_parity -- --nocapture
+	cargo test --test ingest_allowlist -- --nocapture
+	cargo test --test idempotent_replay -- --nocapture
+	@echo "make verify: ok (cursor parity + allowlist ingest + idempotent replay)"
 
 dev:
-	cargo run
+	cargo run -- --allowlist config/allowlist.example.json

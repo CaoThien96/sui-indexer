@@ -1,0 +1,6 @@
+{
+  "move_event_types": [
+    "0x3::sui_system::SystemEpochInfoEvent",
+    "0xfixture::demo::DemoEvent"
+  ]
+}

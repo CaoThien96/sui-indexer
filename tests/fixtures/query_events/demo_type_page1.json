@@ -1,0 +1,14 @@
+{
+  "MoveEventType": "0xfixture::demo::DemoEvent",
+  "limit": 2,
+  "descending_order": false,
+  "cursor": null,
+  "expected": {
+    "data": [
+      { "txDigest": "txAAA", "eventSeq": "0" },
+      { "txDigest": "txBBB", "eventSeq": "0" }
+    ],
+    "nextCursor": { "txDigest": "txBBB", "eventSeq": "0" },
+    "hasNextPage": true
+  }
+}

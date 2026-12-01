@@ -1,0 +1,49 @@
+{
+  "checkpoint": 42,
+  "events": [
+    {
+      "tx_digest": "txAAA",
+      "event_seq": "0",
+      "type": "0xfixture::demo::DemoEvent",
+      "packageId": "0xfixture",
+      "transactionModule": "demo",
+      "sender": "0xsender",
+      "timestampMs": "1000",
+      "bcs": "00",
+      "parsedJson": { "n": 1 }
+    },
+    {
+      "tx_digest": "txAAA",
+      "event_seq": "1",
+      "type": "0xother::x::Ignored",
+      "packageId": "0xother",
+      "transactionModule": "x",
+      "sender": "0xsender",
+      "timestampMs": "1000",
+      "bcs": "01",
+      "parsedJson": {}
+    },
+    {
+      "tx_digest": "txBBB",
+      "event_seq": "0",
+      "type": "0xfixture::demo::DemoEvent",
+      "packageId": "0xfixture",
+      "transactionModule": "demo",
+      "sender": "0xsender",
+      "timestampMs": "1001",
+      "bcs": "02",
+      "parsedJson": { "n": 2 }
+    },
+    {
+      "tx_digest": "txCCC",
+      "event_seq": "1",
+      "type": "0xfixture::demo::DemoEvent",
+      "packageId": "0xfixture",
+      "transactionModule": "demo",
+      "sender": "0xsender",
+      "timestampMs": "1002",
+      "bcs": "03",
+      "parsedJson": { "n": 3 }
+    }
+  ]
+}
