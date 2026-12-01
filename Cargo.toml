@@ -1,0 +1,15 @@
+[package]
+name = "sui-indexer"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Selective Sui custom indexer for designated Move events with suix_queryEvents parity"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[bin]]
+name = "sui-indexer"
+path = "src/main.rs"
