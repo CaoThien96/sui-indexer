@@ -15,7 +15,7 @@ struct Args {
     #[arg(long, env = "ALLOWLIST_PATH", default_value = "config/allowlist.example.json")]
     allowlist: PathBuf,
 
-    /// ClickHouse HTTP URL. When unset, uses in-memory store (dev/Proof).
+    /// ClickHouse HTTP URL. When unset (non-framework), uses in-memory store.
     #[arg(long, env = "CLICKHOUSE_URL")]
     clickhouse_url: Option<String>,
 
@@ -26,6 +26,14 @@ struct Args {
     /// Optional checkpoint fixture JSON to ingest once before serving RPC.
     #[arg(long)]
     ingest_fixture: Option<PathBuf>,
+
+    /// Remote checkpoint store URL for Mysten sequential Indexer (framework feature).
+    #[arg(long, env = "SUI_CHECKPOINT_URL")]
+    checkpoint_url: Option<String>,
+
+    /// Run Mysten sequential Indexer + ClickHouse BYOS (requires `--features framework` build).
+    #[arg(long, default_value_t = false)]
+    framework_ingest: bool,
 }
 
 #[tokio::main]
@@ -36,6 +44,25 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+
+    if args.framework_ingest {
+        #[cfg(feature = "framework")]
+        {
+            return run_framework(args).await;
+        }
+        #[cfg(not(feature = "framework"))]
+        {
+            anyhow::bail!(
+                "--framework-ingest requires a binary built with `--features framework` \
+                 (source gnu-aarch64/activate.sh first on OpenBot hosts)"
+            );
+        }
+    }
+
+    run_rpc_only(args).await
+}
+
+async fn run_rpc_only(args: Args) -> anyhow::Result<()> {
     let allowlist = EventAllowlist::load_from_path(&args.allowlist)?;
     tracing::info!(
         allowlist_size = allowlist.move_event_types.len(),
@@ -67,4 +94,73 @@ async fn main() -> anyhow::Result<()> {
         },
     )
     .await
+}
+
+#[cfg(feature = "framework")]
+async fn run_framework(args: Args) -> anyhow::Result<()> {
+    use sui_indexer::ingest::framework_handler::AllowlistedEventsHandler;
+    use sui_indexer_alt_framework::ingestion::{ClientArgs, IngestionConfig};
+    use sui_indexer_alt_framework::pipeline::sequential::SequentialConfig;
+    use sui_indexer_alt_framework::service::Error as IndexerServiceError;
+    use sui_indexer_alt_framework::{Indexer, IndexerArgs};
+    use url::Url;
+
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
+    let allowlist = EventAllowlist::load_from_path(&args.allowlist)?;
+    let ch_url = args
+        .clickhouse_url
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("CLICKHOUSE_URL required with --framework-ingest"))?;
+    let checkpoint_url = args.checkpoint_url.as_deref().ok_or_else(|| {
+        anyhow::anyhow!("SUI_CHECKPOINT_URL / --checkpoint-url required with --framework-ingest")
+    })?;
+
+    let store = ClickHouseStore::from_url_str(ch_url)?;
+    store.create_tables_if_not_exists().await?;
+
+    let mut client_args = ClientArgs::default();
+    client_args.ingestion.remote_store_url = Some(Url::parse(checkpoint_url)?);
+
+    let mut indexer = Indexer::new(
+        store.clone(),
+        IndexerArgs::default(),
+        client_args,
+        IngestionConfig::default(),
+        None,
+        &Default::default(),
+    )
+    .await?;
+
+    indexer
+        .sequential_pipeline(
+            AllowlistedEventsHandler::new(allowlist.clone()),
+            SequentialConfig::default(),
+        )
+        .await?;
+
+    tracing::info!("starting Mysten sequential Indexer + ClickHouse BYOS");
+    let service = indexer.run().await?;
+
+    let rpc_store: Arc<dyn EventStore> = Arc::new(store);
+    let rpc = serve(
+        args.rpc_listen,
+        AppState {
+            store: rpc_store,
+            allowlist,
+        },
+    );
+
+    tokio::select! {
+        r = service.main() => {
+            match r {
+                Ok(()) | Err(IndexerServiceError::Terminated) => Ok(()),
+                Err(IndexerServiceError::Aborted) => {
+                    anyhow::bail!("Indexer aborted due to an unexpected error")
+                }
+                Err(IndexerServiceError::Task(e)) => anyhow::bail!(e),
+            }
+        }
+        r = rpc => r,
+    }
 }

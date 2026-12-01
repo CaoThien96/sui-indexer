@@ -2,6 +2,8 @@
 //! Dependency rule: store must not depend on rpc or ingest-framework types.
 
 mod clickhouse;
+#[cfg(feature = "framework")]
+pub mod framework_byos;
 mod memory;
 mod query;
 

@@ -1,6 +1,9 @@
 //! Sequential checkpoint ingest: allowlist gate at process boundary, then commit.
 //! Framework-backed Indexer wiring lives behind the optional `framework` feature.
 
+#[cfg(feature = "framework")]
+pub mod framework_handler;
+
 use serde::{Deserialize, Serialize};
 
 use crate::allowlist::EventAllowlist;

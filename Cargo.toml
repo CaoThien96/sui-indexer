@@ -8,11 +8,14 @@ publish = false
 
 [features]
 default = []
-# Optional: wire Mysten Indexer + sequential pipeline (heavy Sui monorepo compile).
-# Pin: MystenLabs/sui testnet @ e36218779b8cae73cd5cd3bb07d7eef899385fa1 (v1.85.2).
+# Mysten sequential Indexer + ClickHouse BYOS (requires gnu-aarch64 activate.sh on OpenBot).
+# Pin: MystenLabs/sui @ e36218779b8cae73cd5cd3bb07d7eef899385fa1 (v1.85.2).
 framework = [
     "dep:sui-indexer-alt-framework",
     "dep:sui-indexer-alt-framework-store-traits",
+    "dep:scoped-futures",
+    "dep:prometheus",
+    "dep:rustls",
 ]
 
 [dependencies]
@@ -20,9 +23,10 @@ anyhow = "1"
 async-trait = "0.1"
 axum = { version = "0.8", features = ["json"] }
 clap = { version = "4", features = ["derive", "env"] }
-# HTTP only (no rustls/aws-lc): OpenBot hosts lack a system C toolchain for aws-lc-sys.
+# HTTP only (no rustls/aws-lc on default path).
 clickhouse = { version = "0.13", default-features = false, features = ["inserter"] }
 dotenvy = "0.15"
+hex = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -32,9 +36,12 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 
-# Pinned framework (optional feature). Do not float on branch=testnet.
+# Framework (optional). Do not float on branch=testnet.
 sui-indexer-alt-framework = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
 sui-indexer-alt-framework-store-traits = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
+scoped-futures = { version = "0.1", optional = true }
+prometheus = { version = "0.14", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 
 [[bin]]
 name = "sui-indexer"

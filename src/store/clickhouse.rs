@@ -38,6 +38,7 @@ struct WatermarkRow {
     reader_lo: u64,
     pruner_hi: u64,
     pruner_timestamp: u64,
+    chain_id: String,
 }
 
 /// Strip `--` line comments, then split on `;` so comment text cannot break DDL.
@@ -245,6 +246,7 @@ impl EventStore for ClickHouseStore {
             reader_lo: checkpoint_hi_inclusive.saturating_add(1),
             pruner_hi: 0,
             pruner_timestamp: now_ms,
+            chain_id: String::new(),
         })?;
         inserter.end().await?;
         Ok(())
@@ -273,10 +275,17 @@ mod tests {
     #[test]
     fn schema_split_ignores_comment_semicolons() {
         let stmts = split_sql_statements(SCHEMA_SQL);
-        assert_eq!(stmts.len(), 2, "expected watermarks + indexed_events only");
+        assert!(
+            stmts.len() >= 2,
+            "expected watermarks + indexed_events (+ optional ALTER)"
+        );
         assert!(stmts[0].contains("CREATE TABLE IF NOT EXISTS watermarks"));
         assert!(stmts[1].contains("CREATE TABLE IF NOT EXISTS indexed_events"));
         assert!(!stmts[0].contains("never UPDATEd"));
+        assert!(
+            stmts.iter().any(|s| s.contains("ADD COLUMN IF NOT EXISTS chain_id")),
+            "chain_id migration ALTER required for BYOS"
+        );
     }
 
     fn sample(seq: &str) -> StoredEvent {

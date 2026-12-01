@@ -16,9 +16,10 @@ Host without `cc`: install a C linker, or put `zig-cc` on `PATH` (Makefile picks
 - `make verify` runs `ddl_insert_query_idempotent_against_real_ch` when CH answers `SELECT 1` on `:8123` or `CLICKHOUSE_URL`.
 
 ## Framework pin
-- `sui-indexer-alt-framework` git rev `e36218779b8cae73cd5cd3bb07d7eef899385fa1` (optional feature `framework`).
-- Default builds use sequential fixture ingest + BYOS ClickHouse/memory.
-- OpenBot host cannot currently compile `--features framework` (`ring`/`cc-rs` + zig-cc reject `aarch64-unknown-linux-gnu`). Needs Architect/Boss amend or a linux-gnu C toolchain before live Indexer wiring.
+- `sui-indexer-alt-framework` git rev `e36218779b8cae73cd5cd3bb07d7eef899385fa1` (feature `framework`).
+- Sequential Indexer + ClickHouse BYOS: `src/store/framework_byos.rs`, `src/ingest/framework_handler.rs`, `--framework-ingest` on the binary.
+- Compile on OpenBot: `source /data/OpenBot/Shared/engineering/toolchains/gnu-aarch64/activate.sh` then `cargo check --features framework` (do **not** use `make` — Makefile forces zig-cc).
+- Default `make check` / `make verify` stay on zig (Proof #1–#3). See `TOOLCHAIN_FRAMEWORK.md`.
 
 ## Conventions
 - Index **only** allowlisted Move event types at ingest time. Never ingest-all-then-filter.
