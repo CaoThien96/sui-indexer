@@ -1,5 +1,5 @@
--- ClickHouse DDL for selective Move-event indexer (append-only events).
--- Watermark fields may advance; event payload columns are never UPDATEd.
+-- ClickHouse DDL for selective Move-event indexer (append-only events)
+-- Watermark fields may advance - event payload columns are never UPDATEd
 
 CREATE TABLE IF NOT EXISTS watermarks
 (
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS indexed_events
 (
     event_type String,
     tx_digest String,
-    event_seq String,
+    event_seq UInt64,
     package_id String,
     transaction_module String,
     sender String,

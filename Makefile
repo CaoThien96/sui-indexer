@@ -25,7 +25,9 @@ verify:
 	cargo test --test cursor_parity -- --nocapture
 	cargo test --test ingest_allowlist -- --nocapture
 	cargo test --test idempotent_replay -- --nocapture
-	@echo "make verify: ok (cursor parity + allowlist ingest + idempotent replay)"
+	cargo test --test event_seq_numeric_order -- --nocapture
+	cargo test --lib ddl_insert_query_idempotent_against_real_ch -- --nocapture
+	@echo "make verify: ok (cursor parity + allowlist + idempotent replay + numeric EventSeq + CH)"
 
 dev:
 	cargo run -- --allowlist config/allowlist.example.json

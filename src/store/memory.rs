@@ -52,6 +52,7 @@ impl EventStore for MemoryEventStore {
             .cloned()
             .collect();
 
+        // Ord on EventCursor uses numeric eventSeq.
         matched.sort_by(|a, b| a.cursor.cmp(&b.cursor));
         if descending {
             matched.reverse();

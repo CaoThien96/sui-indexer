@@ -18,7 +18,7 @@ pub struct ClickHouseStore {
 struct EventRow {
     event_type: String,
     tx_digest: String,
-    event_seq: String,
+    event_seq: u64,
     package_id: String,
     transaction_module: String,
     sender: String,
@@ -40,8 +40,28 @@ struct WatermarkRow {
     pruner_timestamp: u64,
 }
 
+/// Strip `--` line comments, then split on `;` so comment text cannot break DDL.
+pub fn split_sql_statements(sql: &str) -> Vec<String> {
+    let without_comments: String = sql
+        .lines()
+        .map(|line| match line.find("--") {
+            Some(i) => &line[..i],
+            None => line,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    without_comments
+        .split(';')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 impl ClickHouseStore {
     pub fn new(url: &Url) -> Self {
+        // No compression: lz4 magic mismatches were observed against this host's CH HTTP.
         let client = Client::default().with_url(url.as_str());
         Self { client }
     }
@@ -51,23 +71,14 @@ impl ClickHouseStore {
         Ok(Self::new(&url))
     }
 
+    pub async fn ping(&self) -> anyhow::Result<()> {
+        let _: u8 = self.client.query("SELECT 1").fetch_one().await?;
+        Ok(())
+    }
+
     pub async fn create_tables_if_not_exists(&self) -> anyhow::Result<()> {
-        for stmt in SCHEMA_SQL
-            .split(';')
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.starts_with("--"))
-        {
-            // Strip leading SQL comment lines inside a statement block.
-            let cleaned: String = stmt
-                .lines()
-                .filter(|l| !l.trim_start().starts_with("--"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            let cleaned = cleaned.trim();
-            if cleaned.is_empty() {
-                continue;
-            }
-            self.client.query(cleaned).execute().await?;
+        for stmt in split_sql_statements(SCHEMA_SQL) {
+            self.client.query(&stmt).execute().await?;
         }
         Ok(())
     }
@@ -82,7 +93,7 @@ impl From<&StoredEvent> for EventRow {
         Self {
             event_type: e.event_type.clone(),
             tx_digest: e.cursor.tx_digest.clone(),
-            event_seq: e.cursor.event_seq.clone(),
+            event_seq: e.cursor.event_seq_num(),
             package_id: e.package_id.clone(),
             transaction_module: e.transaction_module.clone(),
             sender: e.sender.clone(),
@@ -102,7 +113,7 @@ impl TryFrom<EventRow> for StoredEvent {
         Ok(Self {
             cursor: EventCursor {
                 tx_digest: r.tx_digest,
-                event_seq: r.event_seq,
+                event_seq: r.event_seq.to_string(),
             },
             event_type: r.event_type,
             package_id: r.package_id,
@@ -123,7 +134,6 @@ impl EventStore for ClickHouseStore {
             return Ok(0);
         }
 
-        // Commit-path dedupe: skip EventIDs already present (ReplacingMergeTree is eventual).
         let mut to_insert = Vec::new();
         for event in events {
             let exists: u8 = self
@@ -133,7 +143,7 @@ impl EventStore for ClickHouseStore {
                      WHERE tx_digest = ? AND event_seq = ? LIMIT 1",
                 )
                 .bind(&event.cursor.tx_digest)
-                .bind(&event.cursor.event_seq)
+                .bind(event.cursor.event_seq_num())
                 .fetch_one()
                 .await
                 .unwrap_or(0);
@@ -197,7 +207,7 @@ impl EventStore for ClickHouseStore {
             query = query
                 .bind(&c.tx_digest)
                 .bind(&c.tx_digest)
-                .bind(&c.event_seq);
+                .bind(c.event_seq_num());
         }
         query = query.bind(limit as u64);
 
@@ -257,19 +267,98 @@ impl EventStore for ClickHouseStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::query_move_event_type;
+    use serde_json::json;
+
+    #[test]
+    fn schema_split_ignores_comment_semicolons() {
+        let stmts = split_sql_statements(SCHEMA_SQL);
+        assert_eq!(stmts.len(), 2, "expected watermarks + indexed_events only");
+        assert!(stmts[0].contains("CREATE TABLE IF NOT EXISTS watermarks"));
+        assert!(stmts[1].contains("CREATE TABLE IF NOT EXISTS indexed_events"));
+        assert!(!stmts[0].contains("never UPDATEd"));
+    }
+
+    fn sample(seq: &str) -> StoredEvent {
+        StoredEvent {
+            cursor: EventCursor {
+                tx_digest: "txSame".into(),
+                event_seq: seq.into(),
+            },
+            event_type: "0xch::t::E".into(),
+            package_id: "0xch".into(),
+            transaction_module: "t".into(),
+            sender: "0xs".into(),
+            timestamp_ms: Some("1".into()),
+            bcs: "00".into(),
+            parsed_json: json!({"seq": seq}),
+            checkpoint: 7,
+        }
+    }
 
     #[tokio::test]
-    async fn ddl_and_watermark_smoke() {
-        let url = std::env::var("CLICKHOUSE_URL").unwrap_or_else(|_| "http://127.0.0.1:8123".into());
-        let Ok(store) = ClickHouseStore::from_url_str(&url) else {
-            return;
-        };
-        if store.create_tables_if_not_exists().await.is_err() {
-            // ClickHouse not reachable in this environment.
-            return;
+    async fn ddl_insert_query_idempotent_against_real_ch() {
+        let url =
+            std::env::var("CLICKHOUSE_URL").unwrap_or_else(|_| "http://127.0.0.1:8123".into());
+        let store = ClickHouseStore::from_url_str(&url).expect("parse CLICKHOUSE_URL");
+
+        match store.ping().await {
+            Ok(()) => {}
+            Err(e) if std::env::var("CLICKHOUSE_URL").is_ok() => {
+                panic!("CLICKHOUSE_URL set but ClickHouse unreachable: {e}");
+            }
+            Err(_) => {
+                // No local CH and no required URL — skip only this environment case.
+                return;
+            }
         }
+
+        // Recreate so prior String-typed event_seq tables cannot mask schema bugs.
+        store
+            .client
+            .query("DROP TABLE IF EXISTS indexed_events")
+            .execute()
+            .await
+            .expect("drop indexed_events");
+        store
+            .client
+            .query("DROP TABLE IF EXISTS watermarks")
+            .execute()
+            .await
+            .expect("drop watermarks");
+        store
+            .create_tables_if_not_exists()
+            .await
+            .expect("DDL must succeed when ClickHouse responds");
+
+        // Unique type per run so prior leftover rows do not pollute assertions.
+        let suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let event_type = format!("0xch::t::E{suffix}");
+        let mut events = vec![sample("2"), sample("10"), sample("9")];
+        for e in &mut events {
+            e.event_type = event_type.clone();
+        }
+
+        let n1 = store.insert_events(&events).await.expect("insert");
+        assert_eq!(n1, 3);
+        let n2 = store.insert_events(&events).await.expect("replay");
+        assert_eq!(n2, 0, "idempotent replay must insert 0");
+
+        let page = query_move_event_type(&store, &event_type, None, 10, false)
+            .await
+            .expect("query");
+        let seqs: Vec<_> = page
+            .data
+            .iter()
+            .map(|e| e.cursor.event_seq.as_str())
+            .collect();
+        assert_eq!(seqs, vec!["2", "9", "10"], "numeric EventSeq order on CH");
+        assert_eq!(store.count_by_type(&event_type).await.unwrap(), 3);
+
         store.set_watermark("events", 42).await.unwrap();
-        let wm = store.get_watermark("events").await.unwrap();
-        assert_eq!(wm, Some(42));
+        assert_eq!(store.get_watermark("events").await.unwrap(), Some(42));
     }
 }

@@ -21,7 +21,7 @@ async-trait = "0.1"
 axum = { version = "0.8", features = ["json"] }
 clap = { version = "4", features = ["derive", "env"] }
 # HTTP only (no rustls/aws-lc): OpenBot hosts lack a system C toolchain for aws-lc-sys.
-clickhouse = { version = "0.13", default-features = false, features = ["inserter", "lz4"] }
+clickhouse = { version = "0.13", default-features = false, features = ["inserter"] }
 dotenvy = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

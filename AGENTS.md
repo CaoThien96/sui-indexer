@@ -11,12 +11,14 @@ Host without `cc`: install a C linker, or put `zig-cc` on `PATH` (Makefile picks
 
 ## Local ClickHouse
 - `docker compose up -d` (see `docker-compose.yml`), or a standalone `clickhouse server` on `:8123`.
-- Set `CLICKHOUSE_URL=http://127.0.0.1:8123`. DDL is applied on startup (`src/store/schema.sql`).
-- Proof unit/integration tests use `MemoryEventStore` (no CH required). Optional CH smoke: `CLICKHOUSE_URL=... cargo test ddl_and_watermark_smoke -- --nocapture`.
+- Set `CLICKHOUSE_URL=http://127.0.0.1:8123` (required for CH Proof; if set but unreachable, tests fail).
+- DDL: `src/store/schema.sql` (`event_seq` is `UInt64`; comments must not contain `;` — splitter strips `--` lines first).
+- `make verify` runs `ddl_insert_query_idempotent_against_real_ch` when CH answers `SELECT 1` on `:8123` or `CLICKHOUSE_URL`.
 
 ## Framework pin
 - `sui-indexer-alt-framework` git rev `e36218779b8cae73cd5cd3bb07d7eef899385fa1` (optional feature `framework`).
-- Default builds use sequential fixture ingest + BYOS ClickHouse/memory without compiling the Sui monorepo. Enable with `cargo build --features framework` when wiring live checkpoints.
+- Default builds use sequential fixture ingest + BYOS ClickHouse/memory.
+- OpenBot host cannot currently compile `--features framework` (`ring`/`cc-rs` + zig-cc reject `aarch64-unknown-linux-gnu`). Needs Architect/Boss amend or a linux-gnu C toolchain before live Indexer wiring.
 
 ## Conventions
 - Index **only** allowlisted Move event types at ingest time. Never ingest-all-then-filter.
