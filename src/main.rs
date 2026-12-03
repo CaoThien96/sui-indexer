@@ -34,6 +34,16 @@ struct Args {
     /// Run Mysten sequential Indexer + ClickHouse BYOS (requires `--features framework` build).
     #[arg(long, default_value_t = false)]
     framework_ingest: bool,
+
+    /// First checkpoint for the Mysten sequential Indexer when no watermark exists
+    /// (framework ingest only; `IndexerArgs::first_checkpoint`).
+    #[arg(long, env = "SUI_FIRST_CHECKPOINT")]
+    first_checkpoint: Option<u64>,
+
+    /// Last checkpoint (inclusive) for the Mysten sequential Indexer; default keeps polling
+    /// (framework ingest only; `IndexerArgs::last_checkpoint`).
+    #[arg(long, env = "SUI_LAST_CHECKPOINT")]
+    last_checkpoint: Option<u64>,
 }
 
 #[tokio::main]
@@ -44,6 +54,12 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+
+    if !args.framework_ingest
+        && (args.first_checkpoint.is_some() || args.last_checkpoint.is_some())
+    {
+        anyhow::bail!("--first-checkpoint / --last-checkpoint require --framework-ingest");
+    }
 
     if args.framework_ingest {
         #[cfg(feature = "framework")]
@@ -124,7 +140,11 @@ async fn run_framework(args: Args) -> anyhow::Result<()> {
 
     let mut indexer = Indexer::new(
         store.clone(),
-        IndexerArgs::default(),
+        IndexerArgs {
+            first_checkpoint: args.first_checkpoint,
+            last_checkpoint: args.last_checkpoint,
+            ..Default::default()
+        },
         client_args,
         IngestionConfig::default(),
         None,
