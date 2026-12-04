@@ -116,11 +116,6 @@ impl<S: PackageStore> EventJsonParser<S> {
         }
     }
 
-    pub async fn parsed_json(&self, event: &Event) -> anyhow::Result<serde_json::Value> {
-        self.parsed_json_from_parts(&event.type_, &event.contents)
-            .await
-    }
-
     pub async fn parsed_json_from_parts(
         &self,
         type_: &StructTag,

@@ -49,7 +49,10 @@ impl Processor for AllowlistedEventsHandler {
                 if !should_ingest(&self.allowlist, &event_type) {
                     continue;
                 }
-                let parsed_json = self.parser.parsed_json(event).await?;
+                let parsed_json = self
+                    .parser
+                    .parsed_json_from_parts(&event.type_, &event.contents)
+                    .await?;
                 out.push(StoredEvent {
                     cursor: EventCursor {
                         tx_digest: digest.clone(),
