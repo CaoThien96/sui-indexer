@@ -13,6 +13,12 @@ default = []
 framework = [
     "dep:sui-indexer-alt-framework",
     "dep:sui-indexer-alt-framework-store-traits",
+    "dep:sui-json-rpc-types",
+    "dep:sui-package-resolver",
+    "dep:sui-rpc",
+    "dep:sui-types",
+    "dep:move-core-types",
+    "dep:prost-types",
     "dep:scoped-futures",
     "dep:prometheus",
     "dep:rustls",
@@ -39,6 +45,12 @@ url = "2"
 # Framework (optional). Do not float on branch=testnet.
 sui-indexer-alt-framework = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
 sui-indexer-alt-framework-store-traits = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
+sui-json-rpc-types = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
+sui-package-resolver = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
+sui-rpc = { git = "https://github.com/MystenLabs/sui-rust-sdk.git", rev = "ac210c6e45dd687d25afb56d3c9ce0eead24a15d", optional = true }
+sui-types = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
+move-core-types = { git = "https://github.com/MystenLabs/sui.git", rev = "e36218779b8cae73cd5cd3bb07d7eef899385fa1", optional = true }
+prost-types = { version = "0.14", optional = true }
 scoped-futures = { version = "0.1", optional = true }
 prometheus = { version = "0.14", optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
@@ -48,5 +60,6 @@ name = "sui-indexer"
 path = "src/main.rs"
 
 [dev-dependencies]
+bcs = "0.1"
 tokio = { version = "1", features = ["full", "test-util"] }
 tempfile = "3"
