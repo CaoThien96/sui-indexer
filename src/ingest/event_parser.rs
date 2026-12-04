@@ -31,7 +31,7 @@ pub struct GrpcPackageStore {
 impl GrpcPackageStore {
     pub fn new(grpc_url: &str) -> anyhow::Result<Self> {
         let client = sui_rpc::Client::new(grpc_url)
-            .map_err(|status| anyhow::anyhow!("invalid ledger gRPC URL {grpc_url}: {status}"))?;
+            .map_err(|_| anyhow::anyhow!("invalid ledger gRPC URL"))?;
         Ok(Self {
             client,
             cache: Mutex::new(HashMap::new()),

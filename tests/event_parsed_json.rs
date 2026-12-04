@@ -77,6 +77,19 @@ async fn real_swap_event_decodes_to_full_node_parsed_json() {
     assert_eq!(fields["amount_in"], "1495451889");
 }
 
+#[test]
+fn invalid_grpc_url_error_does_not_echo_the_url() {
+    let url = "not-a-valid-uri token-super-secret-123";
+    let error = EventJsonParser::new(url)
+        .err()
+        .expect("invalid ledger gRPC URL must fail");
+    let message = error.to_string();
+    assert!(
+        !message.contains("token-super-secret-123") && !message.contains("not-a-valid-uri"),
+        "error must not echo the URL or its secrets: {message}"
+    );
+}
+
 #[tokio::test]
 async fn unknown_type_is_an_error_not_empty_json() {
     let type_: StructTag = "0x2::not_a_module::NotAnEvent".parse().unwrap();
