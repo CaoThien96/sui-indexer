@@ -31,9 +31,23 @@ struct Args {
     #[arg(long, env = "SUI_CHECKPOINT_URL")]
     checkpoint_url: Option<String>,
 
+    /// Ledger gRPC URL for resolving Move package layouts into parsedJson (framework feature).
+    #[arg(long, env = "SUI_GRPC_URL")]
+    grpc_url: Option<String>,
+
     /// Run Mysten sequential Indexer + ClickHouse BYOS (requires `--features framework` build).
     #[arg(long, default_value_t = false)]
     framework_ingest: bool,
+
+    /// First checkpoint for the Mysten sequential Indexer when no watermark exists
+    /// (framework ingest only; `IndexerArgs::first_checkpoint`).
+    #[arg(long, env = "SUI_FIRST_CHECKPOINT")]
+    first_checkpoint: Option<u64>,
+
+    /// Last checkpoint (inclusive) for the Mysten sequential Indexer; default keeps polling
+    /// (framework ingest only; `IndexerArgs::last_checkpoint`).
+    #[arg(long, env = "SUI_LAST_CHECKPOINT")]
+    last_checkpoint: Option<u64>,
 }
 
 #[tokio::main]
@@ -44,6 +58,16 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+
+    if !args.framework_ingest
+        && (args.first_checkpoint.is_some()
+            || args.last_checkpoint.is_some()
+            || args.grpc_url.is_some())
+    {
+        anyhow::bail!(
+            "--first-checkpoint / --last-checkpoint / --grpc-url require --framework-ingest"
+        );
+    }
 
     if args.framework_ingest {
         #[cfg(feature = "framework")]
@@ -98,6 +122,7 @@ async fn run_rpc_only(args: Args) -> anyhow::Result<()> {
 
 #[cfg(feature = "framework")]
 async fn run_framework(args: Args) -> anyhow::Result<()> {
+    use sui_indexer::ingest::event_parser::EventJsonParser;
     use sui_indexer::ingest::framework_handler::AllowlistedEventsHandler;
     use sui_indexer_alt_framework::ingestion::{ClientArgs, IngestionConfig};
     use sui_indexer_alt_framework::pipeline::sequential::SequentialConfig;
@@ -115,6 +140,11 @@ async fn run_framework(args: Args) -> anyhow::Result<()> {
     let checkpoint_url = args.checkpoint_url.as_deref().ok_or_else(|| {
         anyhow::anyhow!("SUI_CHECKPOINT_URL / --checkpoint-url required with --framework-ingest")
     })?;
+    let grpc_url = args.grpc_url.as_deref().ok_or_else(|| {
+        anyhow::anyhow!(
+            "SUI_GRPC_URL / --grpc-url required with --framework-ingest (parsedJson layout resolution)"
+        )
+    })?;
 
     let store = ClickHouseStore::from_url_str(ch_url)?;
     store.create_tables_if_not_exists().await?;
@@ -124,7 +154,11 @@ async fn run_framework(args: Args) -> anyhow::Result<()> {
 
     let mut indexer = Indexer::new(
         store.clone(),
-        IndexerArgs::default(),
+        IndexerArgs {
+            first_checkpoint: args.first_checkpoint,
+            last_checkpoint: args.last_checkpoint,
+            ..Default::default()
+        },
         client_args,
         IngestionConfig::default(),
         None,
@@ -134,7 +168,10 @@ async fn run_framework(args: Args) -> anyhow::Result<()> {
 
     indexer
         .sequential_pipeline(
-            AllowlistedEventsHandler::new(allowlist.clone()),
+            AllowlistedEventsHandler::new(
+                allowlist.clone(),
+                Arc::new(EventJsonParser::new(grpc_url)?),
+            ),
             SequentialConfig::default(),
         )
         .await?;

@@ -4,13 +4,14 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use sui_indexer_alt_framework::pipeline::Processor;
 use sui_indexer_alt_framework::pipeline::sequential::Handler;
+use sui_indexer_alt_framework::pipeline::Processor;
 use sui_indexer_alt_framework::store::Store;
 use sui_indexer_alt_framework::types::effects::TransactionEffectsAPI;
 use sui_indexer_alt_framework::types::full_checkpoint_content::Checkpoint;
 
 use crate::allowlist::EventAllowlist;
+use crate::ingest::event_parser::EventJsonParser;
 use crate::ingest::{should_ingest, PIPELINE_NAME};
 use crate::store::framework_byos::ClickHouseConnection;
 use crate::store::{ClickHouseStore, EventCursor, StoredEvent};
@@ -19,11 +20,12 @@ use crate::store::{ClickHouseStore, EventCursor, StoredEvent};
 #[derive(Clone)]
 pub struct AllowlistedEventsHandler {
     allowlist: EventAllowlist,
+    parser: Arc<EventJsonParser>,
 }
 
 impl AllowlistedEventsHandler {
-    pub fn new(allowlist: EventAllowlist) -> Self {
-        Self { allowlist }
+    pub fn new(allowlist: EventAllowlist, parser: Arc<EventJsonParser>) -> Self {
+        Self { allowlist, parser }
     }
 }
 
@@ -47,6 +49,7 @@ impl Processor for AllowlistedEventsHandler {
                 if !should_ingest(&self.allowlist, &event_type) {
                     continue;
                 }
+                let parsed_json = self.parser.parsed_json(event).await?;
                 out.push(StoredEvent {
                     cursor: EventCursor {
                         tx_digest: digest.clone(),
@@ -58,7 +61,7 @@ impl Processor for AllowlistedEventsHandler {
                     sender: event.sender.to_string(),
                     timestamp_ms: Some(ts.clone()),
                     bcs: hex::encode(&event.contents),
-                    parsed_json: serde_json::Value::Object(Default::default()),
+                    parsed_json,
                     checkpoint: cp,
                 });
             }
