@@ -1,5 +1,4 @@
 //! Sequential pipeline Handler: checkpoint → allowlisted StoredEvent rows.
-#![cfg(feature = "framework")]
 
 use std::sync::Arc;
 

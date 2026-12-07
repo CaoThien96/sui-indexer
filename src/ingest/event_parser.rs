@@ -3,7 +3,6 @@
 //! Layouts come from Move packages fetched over the ledger gRPC service and cached per
 //! package address. Decoding uses Mysten's own `Event::move_event_to_move_value` and
 //! `type_and_fields_from_move_event_data`, so the JSON shape matches a full node.
-#![cfg(feature = "framework")]
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
