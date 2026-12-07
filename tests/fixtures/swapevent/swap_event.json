@@ -1,0 +1,14 @@
+{
+   "after_sqrt_price" : "19084821821086263953",
+   "amount_in" : "1495451889",
+   "amount_out" : "1600537352",
+   "atob" : true,
+   "before_sqrt_price" : "19084822949512096412",
+   "fee_amount" : "149546",
+   "partner" : "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "pool" : "0x6c545e78638c8c1db7a48b282bb8ca79da107993fcb185f75cedc1f5adb2f535",
+   "ref_amount" : "0",
+   "steps" : "1",
+   "vault_a_amount" : "12900495243418",
+   "vault_b_amount" : "48207599250251"
+}

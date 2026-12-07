@@ -2,6 +2,8 @@
 //! Framework-backed Indexer wiring lives behind the optional `framework` feature.
 
 #[cfg(feature = "framework")]
+pub mod event_parser;
+#[cfg(feature = "framework")]
 pub mod framework_handler;
 
 use serde::{Deserialize, Serialize};
